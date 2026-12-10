@@ -5,7 +5,7 @@
 |---|---|---|---|
 | Attack (LMB / right trigger) | Weather Rush | `Skill.WET.WeatherRush` | A rapid punch rush at close range. |
 | Skill (Q / left trigger) | Heavy Rain | `Skill.WET.HeavyRain` | Fires a shot that passes through enemies. Each hit slows them more. |
-| Ultimate (E / left grip) | Poison Dart Frog | `Skill.WET.PoisonDartFrog` | Hold to aim at the ground, release. Frogs rain and leave poison patches. |
+| Ultimate (E / left grip) | Poison Dart Frog | `Skill.WET.PoisonDartFrog` | Hold to aim at the ground, release. Frogs rain and leave poison patches. The field and its poison damage both end 15 seconds after activation. |
 
 Current values: search the tag in [`balance.json`](../../balance.json).
 ## Support skill
