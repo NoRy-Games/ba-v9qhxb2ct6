@@ -1,7 +1,7 @@
 {
   "schema": "bizarre-arena-balance-v1",
-  "version": "v63",
-  "changelog": "changelog/v63.md",
+  "version": "v64",
+  "changelog": "changelog/v64.md",
   "global": {
     "ultimateCooldown": 120.0,
     "ultimateKillRefund": 30.0
