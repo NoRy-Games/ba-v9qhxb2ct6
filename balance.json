@@ -1,7 +1,7 @@
 {
   "schema": "bizarre-arena-balance-v1",
-  "version": "v64",
-  "changelog": "changelog/v64.md",
+  "version": "v65-pc",
+  "changelog": "changelog/v65-pc.md",
   "global": {
     "ultimateCooldown": 120.0,
     "ultimateKillRefund": 30.0
@@ -334,7 +334,7 @@
       "statusDuration": 1.0,
       "cooldown": 0.5,
       "cost": 120.0,
-      "range": 6.0,
+      "range": 5.5,
       "radius": 0.8
     },
     {
