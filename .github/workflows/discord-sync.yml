@@ -22,7 +22,7 @@ concurrency:
 jobs:
   validate:
     if: github.repository == 'NoRy-Games/ba-v9qhxb2ct6' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, nory-discord]
     timeout-minutes: 10
     outputs:
       runner_labels: ${{ steps.runner.outputs.labels }}
