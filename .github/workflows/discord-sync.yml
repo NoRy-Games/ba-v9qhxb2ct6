@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: nory-discord-documentation
-  cancel-in-progress: false
-
 jobs:
   validate:
     if: github.repository == 'NoRy-Games/ba-v9qhxb2ct6' && github.ref == 'refs/heads/main'
@@ -64,6 +60,9 @@ jobs:
 
   sync:
     needs: validate
+    concurrency:
+      group: nory-discord-publish
+      cancel-in-progress: false
     if: github.repository == 'NoRy-Games/ba-v9qhxb2ct6' && github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(needs.validate.outputs.runner_labels) }}
     timeout-minutes: 15
