@@ -542,22 +542,65 @@ class SyncEngine:
             raise
         return self._message_identity(message, channel_id, message_id)
 
-    def _recover(self, row: dict) -> dict | None:
-        key = row["key"]
-        record = self.state["pending"].get(key)
-        if record is None:
+    def _recover_changelog(self, row: dict, channel_id: str) -> dict | None:
+        # A VM snapshot can predate both the binding and the pending POST.
+        # Prefer the bot's verified index even if old duplicate posts exist.
+        version = row["key"].split(":")[1]
+        heading = re.compile(r"^" + re.escape(version) + r"(?![0-9])")
+        links = set()
+        for key, index in self.messages.items():
+            if key != "changelog:index" and not key.startswith("changelog:index:"):
+                continue
+            for embed in index.get("embeds", []):
+                for field in embed.get("fields", []):
+                    for line in field["value"].splitlines():
+                        if not heading.match(line.lstrip("[")):
+                            continue
+                        url = f"https://discord.com/channels/{self.config['guild_id']}/{channel_id}/"
+                        match = re.fullmatch(r"\[[^\]]+\]\(" + re.escape(url) + r"([0-9]+)\)", line)
+                        if not match:
+                            raise SyncError(f"Check the existing Discord index link for {version}.")
+                        links.add(match.group(1))
+        if len(links) > 1:
+            raise SyncError(f"Conflicting Discord index links for {version}.")
+        if links:
+            message = self._read_message(row, links.pop())
+            if not payload_equivalent(message, row["payload"]):
+                raise SyncError(f"Indexed Discord post differs from {version}. Review before publishing.")
+            return message
+
+        # A previously interrupted run may have posted before updating the index.
+        matches = [m for m in self._recent(channel_id)
+                   if str(m.get("author", {}).get("id")) == self.config["bot_id"]
+                   and str(m.get("channel_id")) == channel_id
+                   and heading.match((m.get("content") or "").lstrip("# "))]
+        if not matches:
             return None
-        channel_id = self.config["channel_ids"][row["channel"]]
-        if record["channel_id"] != channel_id or record["nonce"] != deterministic_nonce(self.config, key, channel_id):
-            raise SyncError("Pending creation does not match the configured destination.")
+        if len(matches) != 1 or not payload_equivalent(matches[0], row["payload"]):
+            raise SyncError(f"Review existing Discord posts for {version} before publishing.")
+        return self._message_identity(matches[0], channel_id)
+
+    def _recent(self, channel_id: str) -> list[dict]:
         if channel_id not in self._recent_cache:
             recent = self.client.request("GET", f"/channels/{channel_id}/messages?limit=100")
             if not isinstance(recent, list):
                 raise SyncError("Discord returned an invalid recent-message list.")
             self._recent_cache[channel_id] = recent
+        return self._recent_cache[channel_id]
+
+    def _recover(self, row: dict) -> dict | None:
+        key = row["key"]
+        record = self.state["pending"].get(key)
+        channel_id = self.config["channel_ids"][row["channel"]]
+        if record is None:
+            if row["channel"] == "changelog" and re.fullmatch(r"changelog:v[0-9]+", key):
+                return self._recover_changelog(row, channel_id)
+            return None
+        if record["channel_id"] != channel_id or record["nonce"] != deterministic_nonce(self.config, key, channel_id):
+            raise SyncError("Pending creation does not match the configured destination.")
         fingerprint = record["payload_hash"]
         matches = []
-        for message in self._recent_cache[channel_id]:
+        for message in self._recent(channel_id):
             if str(message.get("author", {}).get("id")) != self.config["bot_id"] or str(message.get("channel_id")) != channel_id:
                 continue
             if str(message.get("nonce", "")) == record["nonce"] or payload_fingerprint(message) == fingerprint:

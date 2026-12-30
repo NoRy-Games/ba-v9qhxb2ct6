@@ -515,6 +515,60 @@ class PublisherTests(RepositoryCase):
         self.assertEqual(self.state_path.read_bytes(), old_bytes)
         self.assertEqual(json.loads(self.state_path.read_text()), previous)
 
+    def snapshot_fixture(self):
+        # Model Discord's stored flags after an actual validated publication.
+        _, bindings = self.seeded()
+        rows = sync.validate_rendered(self.rendered(bindings), self.config)
+        return FakeDiscord(rows, bindings), bindings
+
+    def test_snapshot_restores_changelog_from_index_even_with_duplicate(self):
+        client, bindings = self.snapshot_fixture()
+        ident = bindings["changelog:v61"]
+        extra = copy.deepcopy(client.messages[ident])
+        extra["id"] = "1777777777777777777"
+        client.messages[extra["id"]] = extra
+        for version in range(61, 66):
+            del self.config["seed_bindings"][f"changelog:v{version}"]
+        engine = self.engine(client)
+        result = engine.run(apply=False)
+        self.assertEqual(result["recovered"], 5)
+        self.assertEqual(result["created"], 0)
+        self.assertEqual(engine.state["bindings"], bindings)
+        self.assertEqual(client.mutations, [])
+
+    def test_snapshot_rejects_changed_indexed_post_before_writing(self):
+        client, bindings = self.snapshot_fixture()
+        del self.config["seed_bindings"]["changelog:v64"]
+        client.messages[bindings["changelog:v64"]]["content"] = "# v64 — changed"
+        with self.assertRaisesRegex(sync.SyncError, "Indexed Discord post differs"):
+            self.engine(client).run(apply=True)
+        self.assertEqual(client.mutations, [])
+
+    def test_snapshot_recovers_post_missing_from_index(self):
+        client, bindings = self.snapshot_fixture()
+        del self.config["seed_bindings"]["changelog:v65"]
+        client.messages[bindings["changelog:index"]]["embeds"] = []
+        engine = self.engine(client)
+        self.assertEqual(engine.run(apply=False)["recovered"], 1)
+        self.assertEqual(engine.state["bindings"], bindings)
+        self.assertEqual(client.mutations, [])
+
+    def test_snapshot_before_v65_only_plans_one_creation(self):
+        new_note = self.repo / "changelog/v65.md"
+        note = new_note.read_bytes()
+        new_note.unlink()
+        client, bindings = self.snapshot_fixture()
+        new_note.write_bytes(note)
+        for version in range(61, 65):
+            del self.config["seed_bindings"][f"changelog:v{version}"]
+        engine = self.engine(client)
+        plan = engine.run(apply=False)
+        self.assertEqual(plan["recovered"], 4)
+        self.assertEqual(plan["created"], 1)
+        self.assertEqual(plan["updated"], 1)
+        self.assertEqual(engine.state["bindings"], bindings)
+        self.assertEqual(client.mutations, [])
+
     def test_lost_create_response_recovers_without_duplicate_message(self):
         client, _ = self.seeded()
 
